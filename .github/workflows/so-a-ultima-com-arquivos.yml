@@ -1,0 +1,31 @@
+# Cópia do workflow que fica no repositório público huntera-dash/huntera-dash-releases, em
+# .github/workflows/so-a-ultima-com-arquivos.yml (o Levy cola pelo site; ver docs/release.md).
+# Quando uma release é publicada, apaga os arquivos de todas as outras: só a "Latest" fica com instalador e
+# latest*.yml, e as notas de todas as versões continuam. Usa o token do próprio repositório, sem segredo.
+
+name: Só a última versão com arquivos
+
+on:
+  release:
+    types: [released]
+
+permissions:
+  contents: write
+
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apagar os arquivos das releases que não são a Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Sem Latest (só notas antigas), não há o que apagar.
+          latest=$(gh api "repos/$REPO/releases/latest" --jq .id) || exit 0
+          gh api "repos/$REPO/releases?per_page=100" \
+            --jq ".[] | select(.id != $latest and .draft == false) | .assets[] | \"\(.id) \(.name)\"" |
+            while read -r id name; do
+              echo "Apagando $name"
+              gh api -X DELETE "repos/$REPO/releases/assets/$id"
+            done
